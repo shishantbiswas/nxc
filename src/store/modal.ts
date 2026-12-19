@@ -2,10 +2,12 @@ import { proxy } from "valtio";
 
 export type ModalType =
   | "FILE:UPLOAD"
-  | "FILE:DELETE"
-  | "FILE:MOVE"
   | "FOLDER:UPLOAD"
+  | "FILE:MOVE"
+  | "FILE:DELETE"
   | "SEARCH"
+  | "FILE:RENAME"
+  | "FILE:SHARE"
   | null;
 
 interface ModalState {
@@ -15,6 +17,8 @@ interface ModalState {
   setSelectedNodes: (data: string[]) => void;
   deletedNodes: { id: string; type: string }[];
   setDeletedNodes: (data: { id: string; type: string }[]) => void;
+  targetNode: { id: string; name: string } | null;
+  setTargetNode: (data: { id: string; name: string } | null) => void;
 }
 
 export const modalStore = proxy<ModalState>({
@@ -27,5 +31,9 @@ export const modalStore = proxy<ModalState>({
   deletedNodes: [],
   setDeletedNodes: (data) => {
     modalStore.deletedNodes = data;
+  },
+  targetNode: null,
+  setTargetNode: (data) => {
+    modalStore.targetNode = data;
   },
 });

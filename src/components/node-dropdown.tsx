@@ -301,7 +301,8 @@ function ShareModal({
 
             await api.data.createOne("shared", {
               nodes_id: node.id,
-              users_id: user.id as string,
+              owner_id: user.id as string,
+              receiver_id: user.id as string,
               token: nanoid(),
               valid_till: startDate ?? undefined,
             });

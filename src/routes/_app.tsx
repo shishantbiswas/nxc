@@ -4,13 +4,10 @@ import {
   Outlet,
   redirect,
   useLocation,
-  useRouteContext,
-  useRouter,
 } from "@tanstack/react-router";
-import { useDebounce, useLocalStorage } from "@uidotdev/usehooks";
+import { useLocalStorage } from "@uidotdev/usehooks";
 import {
   Folder,
-  FolderInput,
   FolderPlus,
   House,
   Images,
@@ -24,30 +21,24 @@ import {
   Settings,
   Sun,
   Trash,
+  Upload,
   UploadCloud,
   User,
   Users,
   Video,
-  X,
 } from "lucide-react";
 import { useState } from "react";
-import { toast } from "react-hot-toast";
-import useSWR from "swr";
-import { useSnapshot } from "valtio/react";
 import { Drawer } from "vaul";
 import { z } from "zod";
-import type { Nodes } from "../../bknd-types";
-import { CreateModal } from "../components/create-modal";
+import { UnifiedModal } from "../components/unified-modal";
+import { UploadQueueModal } from "../components/upload-queue-modal";
 import Loading from "../components/loading";
 import { PreviewFile } from "../components/preview";
 import { Sidebar } from "../components/sidebar";
 import { useTheme } from "../components/theme-provider";
-import { UploadIndicator } from "../components/upload-progress-badge";
 import { api } from "../lib/bknd";
-import { getFilePreviewByMimeType } from "../lib/get-file-preview-by-mime-type";
-import { type ModalType, modalStore } from "../store/modal";
+import { modalStore } from "../store/modal";
 import { cn } from "../utils/cn";
-import { truncateText } from "../utils/truncate-text";
 
 export const Route = createFileRoute("/_app")({
   component: AppLayout,
@@ -97,6 +88,7 @@ export const Route = createFileRoute("/_app")({
 
 function AppLayout() {
   const [sidebar] = useLocalStorage("sidebar", true);
+  const [queueOpen, setQueueOpen] = useState(false);
   const { user } = Route.useRouteContext();
   return (
     <div className="min-w-screen min-h-screen">
@@ -109,7 +101,7 @@ function AppLayout() {
         <div className=" md:h-[calc(100vh-2rem)]! flex bg-base-100/60 backdrop-blur-xl md:rounded-xl overflow-hidden">
           <Sidebar />
           <section className="w-full h-screen relative">
-            <Topbar />
+            <Topbar onOpenQueue={() => setQueueOpen(true)} />
             <div
               className={cn(
                 "p-2 md:p-4 overflow-auto scrollbar-none md:h-[calc(100vh-9rem)] h-[calc(100vh-5.8rem)]",
@@ -123,299 +115,24 @@ function AppLayout() {
           </section>
         </div>
       </main>
-      <MobileDock />
+      <MobileDock onOpenQueue={() => setQueueOpen(true)} />
       <PreviewFile />
-      <CreateModal />
-      <SearchModal />
-      <FileOpsModal />
+      <UnifiedModal />
+      <UploadQueueModal open={queueOpen} onClose={() => setQueueOpen(false)} />
     </div>
   );
 }
 
-function FileOpsModal() {
-  const { type, selectedNodes, deletedNodes } = useSnapshot(modalStore);
-  const [move, setMove] = useState<null | { id: string | null; name: string }>(
-    null,
-  );
-  const router = useRouter();
-  const { data } = useSWR(type, async (type: ModalType) => {
-    if (type !== "FILE:MOVE") return;
-    const { data } = await api.data.readMany("nodes", {
-      select: ["name", "id"],
-      where: {
-        type: "FOLDER",
-      },
-    });
-    return data;
-  });
 
-  return (
-    <dialog
-      className={cn(
-        "modal",
-        ["FILE:MOVE", "FILE:DELETE"].includes(type ?? "") && "modal-open",
-      )}
-    >
-      {/** biome-ignore lint/a11y/noStaticElementInteractions: modal needs to be in focus */}
-      <div
-        tabIndex={-1}
-        ref={(e) => e?.focus()}
-        className="modal-box p-0 focus:outline-none"
-        onKeyDown={(e) => {
-          if (e.key === "Escape") {
-            modalStore.setType(null);
-          }
-        }}
-      >
-        <div className="flex flex-col p-4">
-          <h1 className="text-2xl font-semibold">Confirm Action</h1>
-          <p className="text-sm opacity-70">
-            Are you sure ? This actions can not be undone
-          </p>
-          {type === "FILE:MOVE" && (
-            <fieldset className="fieldset text-sm my-4">
-              <legend className="fieldset-legend">Folders</legend>
-              <select
-                defaultValue="Pick a Folder"
-                className="select w-full "
-                onChange={(e) => {
-                  if (e.target.value === "Home") {
-                    setMove({ id: null, name: "Home" });
-                  } else {
-                    setMove(
-                      data?.find((ext) => ext.name === e.target.value) || null,
-                    );
-                  }
-                }}
-              >
-                <option disabled={true}>Pick a Folder</option>
-                <option>Home</option>
-                {data?.map((it) => (
-                  <option key={it.id}>{it.name}</option>
-                ))}
-              </select>
-            </fieldset>
-          )}
-          <div className="flex gap-2 justify-end mt-8">
-            {type === "FILE:DELETE" && (
-              <button
-                type="button"
-                className="btn btn-error"
-                onClick={async () => {
-                  for (const node of deletedNodes) {
-                    await fetch("/api/delete", {
-                      method: "POST",
-                      body: JSON.stringify({
-                        id: node.id,
-                        type: node.type,
-                      }),
-                    })
-                      .then(null)
-                      .catch(console.error);
-                  }
-                  toast(`${deletedNodes.length} Files/Folders deleted`);
-                  modalStore.setDeletedNodes([]);
-                  modalStore.setType(null);
-                  router.invalidate();
-                }}
-              >
-                <Trash size={14} />
-                Delete ({deletedNodes.length})
-              </button>
-            )}
-            {move && (
-              <button
-                type="button"
-                className="btn btn-info"
-                onClick={async () => {
-                  const selfInsert = selectedNodes.includes(move.id ?? "");
-                  if (selfInsert) {
-                    toast.error("Can't move folder in itself");
-                    return;
-                  }
-
-                  await api.data
-                    .updateMany(
-                      "nodes",
-                      {
-                        id: { $in: [...selectedNodes] },
-                      },
-                      // @ts-expect-error false positive
-                      { parent_id: move.id },
-                    )
-                    .then(() => {
-                      toast.success(
-                        `Moved ${selectedNodes.length} Files/Folder`,
-                      );
-                      modalStore.setSelectedNodes([]);
-                      modalStore.setType(null);
-                      router.invalidate();
-                    })
-                    .catch(() => {
-                      toast.error(
-                        `Error moving ${selectedNodes.length} Files/Folder`,
-                      );
-                    });
-                }}
-              >
-                <FolderInput size={14} />
-                Move
-              </button>
-            )}
-            <button
-              type="button"
-              className="btn"
-              onClick={() => {
-                modalStore.setType(null);
-              }}
-            >
-              <X size={14} />
-              Cancel
-            </button>
-          </div>
-        </div>
-      </div>
-      <div className="modal-backdrop backdrop-blur-xs flex flex-col">
-        <div></div>
-        <button
-          type="button"
-          className="min-h-[calc(100%-3rem)]"
-          onClick={() => {
-            modalStore.setType(null);
-          }}
-        >
-          close
-        </button>
-      </div>
-    </dialog>
-  );
-}
-
-function SearchModal() {
-  const { type } = useSnapshot(modalStore);
-  const [q, setQ] = useState<null | string>(null);
-  const debouncedSearch = useDebounce<null | string>(q, 200);
-
-  const { data, isLoading, error, isValidating } = useSWR(
-    debouncedSearch,
-    (term) =>
-      fetch(`/api/search?q=${term}`).then(
-        (e) =>
-          e.json() as Promise<{
-            result: (Omit<Nodes, "id"> & { id: string })[];
-          }>,
-      ),
-  );
-
-  const isPending = isLoading && isValidating;
-  const { user } = useRouteContext({ from: "/_app" });
-  return (
-    <dialog className={cn("modal", type === "SEARCH" && "modal-open")}>
-      {/** biome-ignore lint/a11y/noStaticElementInteractions: modal needs to be in focus */}
-      <div
-        tabIndex={-1}
-        ref={(e) => e?.focus()}
-        className="modal-box bg-base-200/80 p-0 focus:outline-none max-w-5xl max-h-[60vh] "
-        onKeyDown={(e) => {
-          if (e.key === "Escape") {
-            modalStore.setType(null);
-          }
-        }}
-      >
-        <div className="flex flex-col gap-4 p-6 @container">
-          <div className="flex justify-between">
-            <h1 className="text-3xl opacity-80 font-semibold">Search</h1>
-            <button
-              type="button"
-              className="btn btn-error btn-square"
-              onClick={() => modalStore.setType(null)}
-            >
-              <X />
-            </button>
-          </div>
-          <input
-            type="text"
-            className="input bg-neutral z-50 w-full sticky top-4"
-            placeholder="Start typing to see results"
-            onChange={(e) => {
-              if (e.target.value.trim().length === 0) {
-                setQ(null);
-              }
-              setQ(e.target.value);
-            }}
-          />
-          <ul className="grid @sm:grid-cols-2 @3xl:grid-cols-3">
-            {data?.result?.map((node) => {
-              const FilePreview = getFilePreviewByMimeType({
-                user,
-                node: node,
-                previewClassName: "h-32! w-full object-cover rounded",
-                iconClassName: "h-28! py-4 w-full object-cover rounded",
-              });
-              return (
-                <li
-                  key={node.id}
-                  className="hover:bg-neutral/20 rounded-lg w-full group p-3"
-                >
-                  <Link
-                    to="."
-                    {...(node.type === "FILE"
-                      ? {
-                          search: (pre) => ({
-                            ...pre,
-                            fileId: node.media_id,
-                          }),
-                        }
-                      : {
-                          search: (pre) => ({
-                            ...pre,
-                            folderId: node.id,
-                          }),
-                        })}
-                    onClick={() => {
-                      modalStore.setType(null);
-                    }}
-                  >
-                    {node.type === "FILE" ? (
-                      FilePreview
-                    ) : (
-                      <Folder className="h-22! my-7 w-full object-cover rounded" />
-                    )}
-                    <p className="truncate min-w-0 flex-1 mt-2 opacity-80 text-md">
-                      {truncateText(node.name, 24)}
-                    </p>
-                  </Link>
-                </li>
-              );
-            })}
-
-            {isPending && <div>Loading...</div>}
-            {error && <div>{error}</div>}
-          </ul>
-        </div>
-      </div>
-      <div className="modal-backdrop backdrop-blur-xs flex flex-col">
-        <div></div>
-        <button
-          type="button"
-          className="min-h-[calc(100%-3rem)]"
-          onClick={() => {
-            modalStore.setType(null);
-          }}
-        >
-          close
-        </button>
-      </div>
-    </dialog>
-  );
-}
 
 function MobileDrawer({
   open,
   setOpen,
+  onOpenQueue,
 }: {
   open: boolean;
   setOpen: (open: boolean) => void;
+  onOpenQueue?: () => void;
 }) {
   return (
     <Drawer.Root open={open} onOpenChange={setOpen}>
@@ -470,9 +187,12 @@ function MobileDrawer({
                 />
                 <DockLink
                   Icon={UploadCloud}
-                  onClick={() => setOpen(false)}
-                  link="/uploads"
-                  name="Manage Uploads"
+                  onClick={() => {
+                    setOpen(false);
+                    onOpenQueue?.();
+                  }}
+                  link="/queue"
+                  name="Uploads"
                 />
                 <DockLink
                   onClick={() => setOpen(false)}
@@ -526,7 +246,11 @@ function DockLink({
   );
 }
 
-function MobileDock() {
+function MobileDock({
+  onOpenQueue,
+}: {
+  onOpenQueue?: () => void;
+}) {
   const localtion = useLocation();
   const [isOpen, setIsOpen] = useState(false);
 
@@ -562,14 +286,23 @@ function MobileDock() {
         <MenuIcon size={16} />
         <span className="dock-label">More</span>
       </button>
-      <MobileDrawer open={isOpen} setOpen={setIsOpen} />
+      <MobileDrawer
+        open={isOpen}
+        setOpen={setIsOpen}
+        onOpenQueue={onOpenQueue}
+      />
     </div>
   );
 }
 
-function Topbar() {
+function Topbar({
+  onOpenQueue,
+}: {
+  onOpenQueue: () => void;
+}) {
   const { theme, setTheme } = useTheme();
   const { breadcrumbs } = Route.useRouteContext();
+  const [, setOpen] = useState(false);
 
   return (
     <div className="navbar w-full flex items-center border-b border-base-300/20 rounded-tr-xl sticky top-0">
@@ -600,40 +333,69 @@ function Topbar() {
       <div className="flex items-center justify-center gap-4">
         {/* <Link to="." search={(pre) => ({ ...pre, create: "FILE" })}> */}
 
+        {/* Top-left actions dropdown: search, upload file, upload folder */}
+        <div className="dropdown dropdown-hover dropdown-end">
+          <button
+            type="button"
+            className="btn btn-sm btn-ghost hover:btn-soft btn-square"
+            onClick={() => setOpen((o) => !o)}
+            aria-label="More actions"
+          >
+            <Plus size={18} />
+          </button>
+          <ul
+            tabIndex={-1}
+            className="dropdown-content menu p-2 shadow bg-base-100 rounded-box w-52"
+          >
+            <li>
+              <button
+                type="button"
+                className="btn btn-sm btn-ghost justify-start gap-4 w-full"
+                onClick={() => {
+                  setOpen(false);
+                  modalStore.setType("SEARCH");
+                }}
+              >
+                <Search size={14} />
+                Search
+              </button>
+            </li>
+            <li>
+              <button
+                type="button"
+                className="btn btn-sm btn-ghost justify-start gap-4 w-full"
+                onClick={() => {
+                  setOpen(false);
+                  modalStore.setType("FILE:UPLOAD");
+                }}
+              >
+                <Upload size={14} />
+                Upload File
+              </button>
+            </li>
+            <li>
+              <button
+                type="button"
+                className="btn btn-sm btn-ghost justify-start gap-4 w-full"
+                onClick={() => {
+                  setOpen(false);
+                  modalStore.setType("FOLDER:UPLOAD");
+                }}
+              >
+                <FolderPlus size={14} />
+                New Folder
+              </button>
+            </li>
+          </ul>
+        </div>
         <button
           type="button"
+          onClick={onOpenQueue}
           className="btn btn-sm btn-ghost hover:btn-soft btn-square tooltip tooltip-bottom"
-          data-tip={"Search"}
-          onClick={() => {
-            modalStore.setType("SEARCH");
-          }}
+          data-tip="Uploads"
         >
-          <Search className="size-5 swap-off" />
+          <Upload size={14} />
         </button>
-        <button
-          type="button"
-          className="btn btn-sm btn-ghost hover:btn-soft btn-square tooltip tooltip-bottom"
-          data-tip={"New File"}
-          onClick={() => {
-            modalStore.setType("FILE:UPLOAD");
-          }}
-        >
-          <Plus className="size-5 swap-off" />
-        </button>
-        {/* </Link> */}
-        {/* <Link to="." search={(pre) => ({ ...pre, create: "FOLDER" })}> */}
-        <button
-          type="button"
-          className="btn btn-sm btn-ghost hover:btn-soft btn-square tooltip tooltip-bottom"
-          data-tip={"New Folder"}
-          onClick={() => {
-            modalStore.setType("FOLDER:UPLOAD");
-          }}
-        >
-          <FolderPlus className="size-5 swap-off" />
-        </button>
-        {/* </Link> */}
-        <UploadIndicator />
         <button
           type="button"
           onClick={() => {

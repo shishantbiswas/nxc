@@ -18,7 +18,6 @@ import { Route as AppMusicRouteImport } from './routes/_app/music'
 import { Route as AppRecentRouteImport } from './routes/_app/recent'
 import { Route as AppSharedRouteImport } from './routes/_app/shared'
 import { Route as AppTrashRouteImport } from './routes/_app/trash'
-import { Route as AppUploadsRouteImport } from './routes/_app/uploads'
 import { Route as AppVideoRouteImport } from './routes/_app/video'
 import { Route as AdminSplatRouteImport } from './routes/admin.$'
 
@@ -66,11 +65,6 @@ const AppTrashRoute = AppTrashRouteImport.update({
   path: '/trash',
   getParentRoute: () => AppRoute,
 } as any)
-const AppUploadsRoute = AppUploadsRouteImport.update({
-  id: '/uploads',
-  path: '/uploads',
-  getParentRoute: () => AppRoute,
-} as any)
 const AppVideoRoute = AppVideoRouteImport.update({
   id: '/video',
   path: '/video',
@@ -91,7 +85,6 @@ export interface FileRoutesByFullPath {
   '/recent': typeof AppRecentRoute
   '/shared': typeof AppSharedRoute
   '/trash': typeof AppTrashRoute
-  '/uploads': typeof AppUploadsRoute
   '/video': typeof AppVideoRoute
   '/admin/$': typeof AdminSplatRoute
 }
@@ -103,7 +96,6 @@ export interface FileRoutesByTo {
   '/recent': typeof AppRecentRoute
   '/shared': typeof AppSharedRoute
   '/trash': typeof AppTrashRoute
-  '/uploads': typeof AppUploadsRoute
   '/video': typeof AppVideoRoute
   '/admin/$': typeof AdminSplatRoute
   '/': typeof AppIndexRoute
@@ -118,7 +110,6 @@ export interface FileRoutesById {
   '/_app/recent': typeof AppRecentRoute
   '/_app/shared': typeof AppSharedRoute
   '/_app/trash': typeof AppTrashRoute
-  '/_app/uploads': typeof AppUploadsRoute
   '/_app/video': typeof AppVideoRoute
   '/admin/$': typeof AdminSplatRoute
   '/_app/': typeof AppIndexRoute
@@ -134,7 +125,6 @@ export interface FileRouteTypes {
     | '/recent'
     | '/shared'
     | '/trash'
-    | '/uploads'
     | '/video'
     | '/admin/$'
   fileRoutesByTo: FileRoutesByTo
@@ -146,7 +136,6 @@ export interface FileRouteTypes {
     | '/recent'
     | '/shared'
     | '/trash'
-    | '/uploads'
     | '/video'
     | '/admin/$'
     | '/'
@@ -160,7 +149,6 @@ export interface FileRouteTypes {
     | '/_app/recent'
     | '/_app/shared'
     | '/_app/trash'
-    | '/_app/uploads'
     | '/_app/video'
     | '/admin/$'
     | '/_app/'
@@ -236,13 +224,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppTrashRouteImport
       parentRoute: typeof AppRoute
     }
-    '/_app/uploads': {
-      id: '/_app/uploads'
-      path: '/uploads'
-      fullPath: '/uploads'
-      preLoaderRoute: typeof AppUploadsRouteImport
-      parentRoute: typeof AppRoute
-    }
     '/_app/video': {
       id: '/_app/video'
       path: '/video'
@@ -268,7 +249,6 @@ interface AppRouteChildren {
   AppRecentRoute: typeof AppRecentRoute
   AppSharedRoute: typeof AppSharedRoute
   AppTrashRoute: typeof AppTrashRoute
-  AppUploadsRoute: typeof AppUploadsRoute
   AppVideoRoute: typeof AppVideoRoute
   AppIndexRoute: typeof AppIndexRoute
 }
@@ -281,7 +261,6 @@ const AppRouteChildren: AppRouteChildren = {
   AppRecentRoute: AppRecentRoute,
   AppSharedRoute: AppSharedRoute,
   AppTrashRoute: AppTrashRoute,
-  AppUploadsRoute: AppUploadsRoute,
   AppVideoRoute: AppVideoRoute,
   AppIndexRoute: AppIndexRoute,
 }
