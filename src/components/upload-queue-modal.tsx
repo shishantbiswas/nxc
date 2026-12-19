@@ -1,4 +1,4 @@
-import { Loader2, Minus, Upload, X } from "lucide-react";
+import { Loader2, Minus, Pause, Play, Upload, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { uploadStore } from "../lib/queue";
 import { truncateText } from "../utils/truncate-text";
@@ -25,9 +25,13 @@ export function UploadQueueModal({
     : taskList;
   const total = taskList.length;
   const active = taskList.filter((t) => t.status === "uploading").length;
+  const held = taskList.filter((t) => t.held).length;
 
-  const statusBadge = (status: string, error?: string) => {
-    switch (status) {
+  const statusBadge = (task: (typeof taskList)[number]) => {
+    if (task.held) {
+      return <span className="badge badge-ghost badge-sm">Held</span>;
+    }
+    switch (task.status) {
       case "pending":
         return <span className="badge badge-ghost badge-sm">Pending</span>;
       case "converting":
@@ -50,14 +54,14 @@ export function UploadQueueModal({
         return (
           <span
             className="badge badge-error badge-sm tooltip tooltip-error"
-            data-tip={error}
+            data-tip={task.error}
           >
             <X size={10} />
             Failed
           </span>
         );
       default:
-        return <span className="badge badge-ghost badge-sm">{status}</span>;
+        return <span className="badge badge-ghost badge-sm">{task.status}</span>;
     }
   };
 
@@ -95,14 +99,49 @@ export function UploadQueueModal({
               <Upload size={16} />
               <h2 className="font-semibold">Uploads</h2>
             </div>
-            <button
-              type="button"
-              onClick={() => setExpanded(false)}
-              className="btn btn-ghost btn-square"
-              data-tip="Shrink to floating button"
-            >
-              <Minus size={16} />
-            </button>
+            <div className="flex items-center gap-2">
+              <label className="label text-xs">Concurrency</label>
+              <select
+                value={uploadStore.concurrency}
+                onChange={(e) =>
+                  uploadStore.setConcurrency(Number(e.target.value))
+                }
+                className="select select-sm w-12"
+              >
+                {[1, 2, 3, 4, 5].map((n) => (
+                  <option key={n} value={n}>
+                    {n}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                onClick={() =>
+                  uploadStore.paused
+                    ? uploadStore.resumeQueue()
+                    : uploadStore.pauseQueue()
+                }
+                className={cn(
+                  "btn btn-ghost btn-square",
+                  uploadStore.paused ? "btn-success" : "btn-warning",
+                )}
+                data-tip={uploadStore.paused ? "Resume queue" : "Pause queue"}
+              >
+                {uploadStore.paused ? (
+                  <Play size={14} />
+                ) : (
+                  <Pause size={14} />
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={() => setExpanded(false)}
+                className="btn btn-ghost btn-square"
+                data-tip="Shrink to floating button"
+              >
+                <Minus size={16} />
+              </button>
+            </div>
           </div>
 
           <div className="p-4 border-b border-base-300/20 flex items-center justify-between gap-4">
@@ -117,6 +156,7 @@ export function UploadQueueModal({
             </label>
             <span className="text-xs text-base-content/60">
               {total} {total === 1 ? "upload" : "uploads"} • {active} uploading
+              {held > 0 ? ` • ${held} held` : ""}
             </span>
           </div>
 
@@ -157,18 +197,38 @@ export function UploadQueueModal({
                       value={task.progress.percentage}
                       max="100"
                     />
-                    {statusBadge(task.status, task.error)}
+                    {statusBadge(task)}
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      delete uploadStore.tasks[task.id];
-                    }}
-                    className="btn btn-ghost btn-xs btn-square text-error ml-auto"
-                    data-tip="Remove"
-                  >
-                    <X size={12} />
-                  </button>
+                  <div className="flex items-center gap-1">
+                    {task.status === "pending" || task.status === "uploading" ? (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            task.held
+                              ? uploadStore.releaseTask(task.id)
+                              : uploadStore.holdTask(task.id)
+                          }
+                          className="btn btn-ghost btn-xs btn-square"
+                          data-tip={task.held ? "Release" : "Hold"}
+                        >
+                          {task.held ? (
+                            <Play size={12} />
+                          ) : (
+                            <Pause size={12} />
+                          )}
+                        </button>
+                      </>
+                    ) : null}
+                    <button
+                      type="button"
+                      onClick={() => uploadStore.cancelTask(task.id)}
+                      className="btn btn-ghost btn-xs btn-square text-error ml-auto"
+                      data-tip="Remove"
+                    >
+                      <X size={12} />
+                    </button>
+                  </div>
                 </div>
               ))
             )}
@@ -178,13 +238,7 @@ export function UploadQueueModal({
             {taskList.some((t) => t.status === "completed") && (
               <button
                 type="button"
-                onClick={() => {
-                  Object.keys(uploadStore.tasks).forEach((id) => {
-                    if (uploadStore.tasks[id].status === "completed") {
-                      delete uploadStore.tasks[id];
-                    }
-                  });
-                }}
+                onClick={() => uploadStore.clearCompleted()}
                 className="btn btn-sm btn-ghost"
               >
                 Clear completed
@@ -193,13 +247,7 @@ export function UploadQueueModal({
             {taskList.some((t) => t.status === "error") && (
               <button
                 type="button"
-                onClick={() => {
-                  Object.keys(uploadStore.tasks).forEach((id) => {
-                    if (uploadStore.tasks[id].status === "error") {
-                      delete uploadStore.tasks[id];
-                    }
-                  });
-                }}
+                onClick={() => uploadStore.clearError()}
                 className="btn btn-sm btn-ghost"
               >
                 Clear errors
